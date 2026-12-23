@@ -5,7 +5,7 @@ Target device: DHI-ASI3213A-W. Its product page states 3,000 users, 3,000 faces,
 
 ## Status
 
-**No physical device has been connected yet.** "Mocked" means tested against a fake that follows
+**Only sign-in, the clock, the history and face capture have been tried on a physical device.** "Mocked" means tested against a fake that follows
 Dahua's documentation.
 
 | Capability | NetSDK | CGI |
@@ -13,6 +13,7 @@ Dahua's documentation.
 | Sign in, device information, clock | Mocked | Mocked |
 | People, PIN | Mocked | Mocked |
 | Face enroll and remove | Mocked | Mocked |
+| Face capture (scan first, then save) | Over HTTP, so `http_port` must be reachable | Command and picture seen on an ASI3213A-W, firmware 1.000.0000001.0.R (2022-07-11), although the HTTP API specification says access controllers lack it |
 | Cards | Mocked | Mocked |
 | Stored records (history) | Mocked | Mocked |
 | Live events | Mocked | Not available; polled every 10 s |

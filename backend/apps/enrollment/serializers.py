@@ -7,6 +7,7 @@ from .models import (
     CredentialEnrollment,
     EmployeeCard,
     EmployeeFace,
+    FaceCapture,
     card_number_validator,
     pin_validator,
 )
@@ -40,6 +41,16 @@ class FaceSerializer(serializers.ModelSerializer):
     class Meta:
         model = EmployeeFace
         fields = ["employee", "created_at", "updated_at"]
+
+
+class FaceCaptureSerializer(serializers.ModelSerializer):
+    """A receipt for the scan. Like every photo, the picture itself is never returned."""
+
+    expires_at = serializers.DateTimeField(read_only=True)
+
+    class Meta:
+        model = FaceCapture
+        fields = ["id", "device", "created_at", "expires_at"]
 
 
 class FaceUploadSerializer(serializers.Serializer):

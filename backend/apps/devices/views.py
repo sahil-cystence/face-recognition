@@ -8,7 +8,15 @@ from apps.accounts.models import Role
 from apps.attendance.services import request_event_sync
 from apps.audit.services import AuditedMixin, record
 from apps.common.api import Conflict
-from apps.enrollment.services import assign_to_device, remove_from_device, resync_device
+from apps.enrollment.serializers import FaceCaptureSerializer
+from apps.enrollment.services import (
+    InvalidPhoto,
+    assign_to_device,
+    capture_face,
+    remove_from_device,
+    resync_device,
+)
+from integrations.dahua.base import DahuaError
 
 from .models import AttendanceDevice, DeviceSyncLog, DeviceUser
 from .serializers import (
@@ -94,6 +102,31 @@ class DeviceViewSet(
                 {**result, "device": device}, context=self.get_serializer_context()
             ).data
         )
+
+    @extend_schema(
+        summary="Scan a face with the device",
+        description="The device photographs the next person who faces it. The request waits for "
+        "up to 20 seconds and answers 409, with the reason in `message`, when nobody is scanned. "
+        "The photo is stored encrypted for 30 minutes. Send the returned `id` as `face_capture` "
+        "when creating the employee.",
+        tags=["Face enrollment"],
+        request=None,
+        responses={201: FaceCaptureSerializer},
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="capture-face",
+        write_roles={Role.ADMIN, Role.HR},
+    )
+    def capture_face(self, request, pk=None):
+        device = self._active_device()
+        try:
+            capture = capture_face(device, request.user)
+        except (DahuaError, InvalidPhoto) as exc:
+            raise Conflict(str(exc)) from exc
+        record(request, "device.capture_face", device)
+        return Response(FaceCaptureSerializer(capture).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(
         summary="Get the connection status",

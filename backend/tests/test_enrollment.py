@@ -1,17 +1,20 @@
 import io
+import json
 import threading
 from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, connection, transaction
+from django.utils import timezone
 from PIL import Image
 
+from apps.accounts.models import Role
 from apps.audit.models import AuditLog
 from apps.common.locks import try_lock
 from apps.devices.models import AttendanceDevice, DeviceUser
-from apps.enrollment.models import CredentialEnrollment, EmployeeFace, EmployeePIN
+from apps.enrollment.models import CredentialEnrollment, EmployeeFace, EmployeePIN, FaceCapture
 from apps.enrollment.services import FACE_MAX_BYTES, reconcile
-from apps.enrollment.tasks import retry_pending
+from apps.enrollment.tasks import delete_expired_captures, retry_pending
 from integrations.dahua.base import DeviceRejected, DeviceUnreachable
 
 from .support import APITest, FakeAdapter, make_device, make_employee, photo
@@ -38,6 +41,78 @@ class EnrollmentTest(APITest):
     def statuses(self):
         rows = self.client.get(f"{self.url}/enrollments/").data["results"]
         return {row["kind"]: row["status"] for row in rows}
+
+
+class FaceCaptureTests(EnrollmentTest):
+    """Scan first, then save the employee."""
+
+    def scan(self, client=None, expected=201):
+        with self.device_online(self.adapter):
+            response = (client or self.client).post(
+                f"/api/v1/devices/{self.device.pk}/capture-face/"
+            )
+        return self.assertStatus(response, expected)
+
+    def save(self, capture, client=None, code="NEW-1", expected=201):
+        with self.device_online(self.adapter):
+            response = (client or self.client).post(
+                "/api/v1/employees/",
+                {"employee_code": code, "full_name": "New Person", "face_capture": capture},
+            )
+        return self.assertStatus(response, expected)
+
+    def test_scan_then_save(self):
+        capture = self.scan()
+        self.assertEqual(set(capture), {"id", "device", "created_at", "expires_at"})
+        self.assertNotIn(b"JFIF", bytes(FaceCapture.objects.get().image_encrypted))
+        employee = self.save(capture["id"])
+        self.assertNotIn("face_capture", employee)
+        self.assertEqual(self.adapter.faces["NEW-1"][:2], b"\xff\xd8")
+        rows = self.client.get(f"/api/v1/employees/{employee['id']}/enrollments/").data["results"]
+        self.assertEqual([(row["kind"], row["status"]) for row in rows], [("face", "synced")])
+        self.assertFalse(FaceCapture.objects.exists())
+        self.save(capture["id"], code="NEW-2", expected=400)  # A scan is good for one person.
+        log = json.dumps(list(AuditLog.objects.values("action", "detail")))
+        self.assertIn("device.capture_face", log)
+        self.assertNotIn(capture["id"], log)
+
+    def test_failed_scan_keeps_nothing(self):
+        self.adapter.errors["capture_face"] = DeviceRejected("Nobody was scanned.")
+        self.assertEqual(self.scan(expected=409)["message"], "Nobody was scanned.")
+        del self.adapter.errors["capture_face"]
+        with patch.object(self.adapter, "capture_face", return_value=b"not a picture"):
+            self.scan(expected=409)
+        with try_lock(f"capture:{self.device.pk}"):
+            self.assertIn("Another scan", self.scan(expected=409)["message"])
+        self.device.is_active = False
+        self.device.save()
+        self.scan(expected=409)
+        self.assertFalse(FaceCapture.objects.exists())
+
+    def test_scan_belongs_to_its_user_and_expires(self):
+        capture = self.scan()["id"]
+        hr = self.client_as(Role.HR)
+        self.save(capture, client=hr, expected=400)
+        self.save(self.scan(client=hr)["id"], client=hr, code="NEW-3")
+        self.scan(client=self.client_as(Role.VIEWER), expected=403)
+        FaceCapture.objects.update(created_at=timezone.now() - FaceCapture.LIFETIME)
+        self.save(capture, expected=400)
+        delete_expired_captures()
+        self.assertFalse(FaceCapture.objects.exists())
+
+    def test_invalid_details_keep_the_scan(self):
+        capture = self.scan()["id"]
+        self.save(capture, code="E1", expected=400)
+        DeviceUser.objects.create(
+            device=self.device, employee=self.employee, device_user_id="NEW-1"
+        )
+        self.assertIn("employee_code", self.save(capture, expected=400)["errors"])
+        self.save(capture, code="NEW-2")
+
+    def test_scan_is_only_for_new_employees(self):
+        capture = self.scan()["id"]
+        url = f"/api/v1/employees/{self.employee.pk}/"
+        self.assertStatus(self.client.patch(url, {"face_capture": capture}), 400)
 
 
 class FaceTests(EnrollmentTest):

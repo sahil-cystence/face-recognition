@@ -72,6 +72,7 @@ Accounts are created in the Django admin (`/admin/`).
 | `GET /sync-logs/`, `GET /sync-logs/{id}/` | Synchronization history |
 | **Credentials** | |
 | `GET PUT DELETE /employees/{id}/face/` | Face photo. Upload as `multipart/form-data`, field `image` |
+| `POST /devices/{id}/capture-face/` | Photograph the person in front of the device, before the employee exists. Waits up to 20 seconds; 409 when nobody is scanned |
 | `POST /employees/{id}/face/enroll/` | Put the face on devices: `{"devices": [1]}` |
 | `GET POST /employees/{id}/cards/`, `DELETE …/cards/{card_id}/` | RFID cards |
 | `GET PUT DELETE /employees/{id}/pin/` | PIN; reading only tells whether one is set |
@@ -95,6 +96,13 @@ Accounts are created in the Django admin (`/admin/`).
 2. `PUT /employees/{id}/face/` with a JPEG or PNG up to 5 MB, one face, looking at the camera.
 3. `POST /employees/{id}/face/enroll/` with the device IDs. This also assigns the person to them.
 4. Poll `GET /employees/{id}/enrollments/` every few seconds until no `status` is `pending`.
+
+**Enroll a new employee, scan first**
+
+1. `POST /devices/{id}/capture-face/` while the person faces the device. It answers with an `id`.
+2. `POST /employees/` with the details and that `id` as `face_capture`, within 30 minutes. This stores
+   the face and puts the person on the device that took it.
+3. Poll the enrollments as above.
 
 | `status` | Show |
 |---|---|

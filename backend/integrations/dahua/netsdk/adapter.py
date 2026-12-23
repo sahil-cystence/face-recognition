@@ -212,6 +212,13 @@ class NetSDKAdapter(DeviceAdapter):
             "Face", info, s.NET_OUT_ACCESS_DETAILED_INSERT, "Saving the face", s.FACE_SERVICE_UPDATE
         )
 
+    def capture_face(self, timeout):
+        # Dahua documents the capture command for HTTP only, so it needs `http_port` as well.
+        from ..cgi.adapter import CGIAdapter
+
+        with CGIAdapter(self.config) as http:
+            return http.capture_face(timeout)
+
     def add_card(self, user_id, card_number):
         info = s.NET_ACCESS_CARD_INFO(szCardNo=card_number.encode(), szUserID=user_id.encode())
         self._insert(

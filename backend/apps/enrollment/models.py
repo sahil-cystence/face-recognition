@@ -1,8 +1,13 @@
+import uuid
+from datetime import timedelta
+
+from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
+from django.utils import timezone
 
 from apps.common.crypto import decrypt, encrypt
-from apps.devices.models import DeviceUser, SyncState
+from apps.devices.models import AttendanceDevice, DeviceUser, SyncState
 from apps.employees.models import Employee
 
 card_number_validator = RegexValidator(
@@ -26,6 +31,32 @@ class EmployeeFace(models.Model):
     @jpeg.setter
     def jpeg(self, value):
         self.image_encrypted = encrypt(value)
+
+
+class FaceCapture(models.Model):
+    """A photo taken by a device for someone who is not saved yet. Encrypted and short-lived."""
+
+    LIFETIME = timedelta(minutes=30)
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    device = models.ForeignKey(AttendanceDevice, on_delete=models.CASCADE, related_name="+")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    image_encrypted = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    @property
+    def expires_at(self):
+        return self.created_at + self.LIFETIME
+
+    @classmethod
+    def usable(cls):
+        return cls.objects.filter(created_at__gt=timezone.now() - cls.LIFETIME)
+
+    @classmethod
+    def delete_expired(cls):
+        cls.objects.filter(created_at__lte=timezone.now() - cls.LIFETIME).delete()
 
 
 class EmployeeCard(models.Model):

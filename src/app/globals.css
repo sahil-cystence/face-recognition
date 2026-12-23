@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --page: #f6f8f8;
+  --surface: #ffffff;
+  --subtle: #eef2f2;
+  --ink: #16201f;
+  --muted: #5b6967;
+  --line: #dde4e3;
+  --control: #87938f;
+  --brand: #0f766e;
+  --brand-strong: #0b5c56;
+  --brand-soft: #dcf1ee;
+  --on-brand: #ffffff;
+  --good: #006c10;
+  --good-soft: #e2f5e5;
+  --warning: #8a5a00;
+  --warning-soft: #fdf1d6;
+  --critical: #b92526;
+  --critical-soft: #fce8e8;
+  --info: #1757ac;
+  --info-soft: #e3effd;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0c1211;
+    --surface: #141c1b;
+    --subtle: #1d2726;
+    --ink: #e8efee;
+    --muted: #9aa8a6;
+    --line: #293534;
+    --control: #6c7b78;
+    --brand: #4fc3b6;
+    --brand-strong: #7ad6cb;
+    --brand-soft: #143632;
+    --on-brand: #06201d;
+    --good: #53c556;
+    --good-soft: #14301a;
+    --warning: #f2b93b;
+    --warning-soft: #362a10;
+    --critical: #f58a8a;
+    --critical-soft: #3c1b1b;
+    --info: #84b9f3;
+    --info-soft: #14293f;
+  }
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-critical: var(--critical);
+  --color-critical-soft: var(--critical-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@layer base {
+  body {
+    background: var(--page);
+    color: var(--ink);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  dialog::backdrop {
+    background: rgb(5 15 14 / 0.5);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}

@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import threading
+import time
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import TestCase
@@ -63,11 +64,29 @@ class FakeDevice(BaseHTTPRequestHandler):
         query = {key: values[0] for key, values in parse_qs(url.query).items()}
         script = url.path.removeprefix("/cgi-bin/")
         self.server.seen.append((script, query, json.loads(body) if body else None))
+        if script == "snapManager.cgi" and self.server.parts is not None:
+            self._stream(self.server.parts)
+            return
         status, text = self.server.reply(script, query)
         self.send_response(status)
         self.send_header("Content-Length", str(len(text.encode())))
         self.end_headers()
         self.wfile.write(text.encode())
+
+    def _stream(self, parts):
+        """Heartbeats until the capture command arrives, then `parts`, then heartbeats again."""
+        self.send_response(200)
+        self.end_headers()
+        parts = list(parts)
+        for _ in range(200):
+            asked = any(query.get("action") == "captureCmd" for _, query, _ in self.server.seen)
+            kind, body = parts.pop(0) if asked and parts else ("text/plain", b"Heartbeat")
+            head = f"--myboundary\r\nContent-Type: {kind}\r\nContent-Length:{len(body)}\r\n\r\n"
+            try:
+                self.wfile.write(head.encode() + body + b"\r\n\r\n")
+            except OSError:  # The client has what it wanted.
+                return
+            time.sleep(0.02)
 
     do_GET = do_POST = _answer
 
@@ -76,6 +95,7 @@ class CGIAdapterTests(TestCase):
     def setUp(self):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeDevice)
         self.server.seen, self.server.reply = [], self.reply
+        self.server.parts = None
         self.replies = {
             "magicBox.cgi getDeviceType": "type=ASI3213A-W\r\n",
             "magicBox.cgi getSerialNo": "sn=ABC123\r\n",
@@ -145,6 +165,32 @@ class CGIAdapterTests(TestCase):
         )
         sent = self.server.seen[1][2]["FaceList"][0]
         self.assertEqual(base64.b64decode(sent["PhotoData"][0]), b"jpeg-bytes")
+
+    def test_face_capture(self):
+        # As sent by a real ASI3213A-W. The picture may contain what looks like a header end.
+        picture = b"\xff\xd8" + b"--myboundary\r\n\r\n" * 500 + b"\xff\xd9"
+        event = b"Events[0].EventBaseInfo.Code=CitizenPictureCompare\r\n"
+        adapter = self.connect()
+        self.server.parts = [("text/plain", event), ("image/jpeg", picture)]
+        self.assertEqual(adapter.capture_face(5), picture)
+        calls = [(script, query["action"]) for script, query, _ in self.server.seen]
+        self.assertEqual(
+            calls, [("snapManager.cgi", "attachFileProc"), ("accessControl.cgi", "captureCmd")]
+        )
+        self.server.seen.clear()
+        self.server.parts = []
+        with self.assertRaisesRegex(DeviceRejected, "Nobody was scanned"):
+            adapter.capture_face(1)
+
+    def test_face_capture_not_offered(self):
+        adapter = self.connect()
+        self.replies["snapManager.cgi attachFileProc"] = (501, "Error")
+        with self.assertRaises(DeviceUnsupported):
+            adapter.capture_face(1)
+        self.server.parts = []
+        self.replies["accessControl.cgi captureCmd"] = (501, "Error")
+        with self.assertRaises(DeviceUnsupported):
+            adapter.capture_face(1)
 
     def test_refusals_are_errors(self):
         adapter = self.connect()

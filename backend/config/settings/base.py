@@ -206,6 +206,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.attendance.tasks.sync_all_devices",
         "schedule": crontab(minute="*/15"),
     },
+    "delete-expired-face-captures": {
+        "task": "apps.enrollment.tasks.delete_expired_captures",
+        "schedule": 600.0,
+    },
     "retry-pending-enrollments": {
         "task": "apps.enrollment.tasks.retry_pending",
         "schedule": 120.0,

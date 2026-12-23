@@ -7,6 +7,7 @@ firmware implements all of them; a refusal surfaces as DeviceRejected or DeviceU
 
 import base64
 import re
+import time
 from datetime import UTC, datetime, timedelta
 
 import requests
@@ -27,6 +28,7 @@ from ..methods import CGI_METHODS
 from ..redact import redact
 
 RECORDS_PER_QUERY = 1000  # The device default maximum is 1024.
+CAPTURE_HEARTBEAT = 2  # Seconds; must stay below the connection timeout.
 VALID_FROM = "2000-01-01 00:00:00"
 VALID_TO = "2037-12-31 23:59:59"
 
@@ -47,6 +49,25 @@ def parse_records(text):
             records.setdefault(int(match[1]), {})[match[2]] = value
     rows = [records[index] for index in sorted(records)]
     return rows, int(values.get("totalCount") or len(rows))
+
+
+def iter_parts(chunks):
+    """Split a multipart/x-mixed-replace stream into (content type, body) as parts arrive."""
+    buffer = b""
+    for chunk in chunks:
+        buffer += chunk
+        while (end := buffer.find(b"\r\n\r\n")) >= 0:
+            header = buffer[:end].decode("latin-1")
+            length = re.search(r"content-length:\s*(\d+)", header, re.IGNORECASE)
+            if not length:  # Blank lines between two parts.
+                buffer = buffer[end + 4 :]
+                continue
+            start, size = end + 4, int(length[1])
+            if len(buffer) < start + size:
+                break
+            kind = re.search(r"content-type:\s*([^\s;]+)", header, re.IGNORECASE)
+            yield (kind[1].lower() if kind else ""), buffer[start : start + size]
+            buffer = buffer[start + size :]
 
 
 def _to_int(value, default=0):
@@ -171,6 +192,60 @@ class CGIAdapter(DeviceAdapter):
         self._insert_or_update(  # 12.4.22, 12.4.23
             "AccessFace.cgi", {"FaceList": [{"UserID": user_id, "PhotoData": [photo]}]}
         )
+
+    def capture_face(self, timeout):
+        """12.1.6 and 4.4.3: start the capture, then receive the picture as an event.
+
+        The specification limits the command to ID verification terminals, but the ASI3213A-W
+        (firmware 1.000.0000001.0.R, build 2022-07-11) supports it too.
+        """
+        deadline = time.monotonic() + timeout
+        try:
+            # Listen first, so the picture of someone already standing there is not missed.
+            with self._session.get(
+                self._base + "snapManager.cgi",
+                params={
+                    "action": "attachFileProc",
+                    "channel": 1,
+                    "heartbeat": CAPTURE_HEARTBEAT,
+                    "Flags[0]": "Event",
+                    "Events": "[CitizenPictureCompare]",
+                },
+                stream=True,
+                timeout=self.config.timeout,
+                allow_redirects=False,
+            ) as stream:
+                if stream.status_code != 200:
+                    raise DeviceUnsupported("The device does not offer face capture.")
+                self._command(
+                    "accessControl.cgi",
+                    action="captureCmd",
+                    type=1,  # Face.
+                    heartbeat=CAPTURE_HEARTBEAT,
+                    timeout=int(timeout),
+                )
+                # Heartbeats keep this loop turning, so the deadline is checked in time.
+                for kind, body in self._until(deadline, stream):
+                    if kind == "image/jpeg":
+                        return body
+        except requests.RequestException as exc:
+            if time.monotonic() < deadline:
+                raise DeviceUnreachable(
+                    f"The connection was lost during the scan ({type(exc).__name__})."
+                ) from None
+        raise DeviceRejected(
+            f"Nobody was scanned within {timeout:g} seconds. Face the device and try again."
+        )
+
+    @staticmethod
+    def _until(deadline, stream):
+        def chunks():
+            for chunk in stream.iter_content(1):  # Larger reads would wait for more data.
+                yield chunk
+                if time.monotonic() > deadline:
+                    return
+
+        return iter_parts(chunks())
 
     def remove_face(self, user_id):
         # 12.4.25

@@ -51,6 +51,10 @@ class FakeAdapter(DeviceAdapter):
         self._call("set_face", user_id)
         self.faces[user_id] = jpeg
 
+    def capture_face(self, timeout):
+        self._call("capture_face", timeout)
+        return photo()
+
     def remove_face(self, user_id):
         self._call("remove_face", user_id)
         self.faces.pop(user_id, None)

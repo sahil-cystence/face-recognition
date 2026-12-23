@@ -1345,6 +1345,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/devices/{id}/capture-face/:
+    post:
+      operationId: devices_capture_face_create
+      description: The device photographs the next person who faces it. The request
+        waits for up to 20 seconds and answers 409, with the reason in `message`,
+        when nobody is scanned. The photo is stored encrypted for 30 minutes. Send
+        the returned `id` as `face_capture` when creating the employee.
+      summary: Scan a face with the device
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance device.
+        required: true
+      tags:
+      - Face enrollment
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaceCapture'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/devices/{id}/status/:
     get:
       operationId: devices_status_retrieve
@@ -3972,6 +4022,13 @@ components:
           type: string
           format: date
           nullable: true
+        face_capture:
+          type: string
+          format: uuid
+          writeOnly: true
+          nullable: true
+          description: 'Only when creating: `id` of a scan made with `/devices/{id}/capture-face/`.
+            It becomes the employee''s face, and the person is assigned to that device.'
       required:
       - employee_code
       - full_name
@@ -4048,6 +4105,30 @@ components:
       - created_at
       - employee
       - updated_at
+    FaceCapture:
+      type: object
+      description: A receipt for the scan. Like every photo, the picture itself is
+        never returned.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        device:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - device
+      - expires_at
+      - id
     FaceEnrollRequest:
       type: object
       properties:
@@ -4619,6 +4700,13 @@ components:
           type: string
           format: date
           nullable: true
+        face_capture:
+          type: string
+          format: uuid
+          writeOnly: true
+          nullable: true
+          description: 'Only when creating: `id` of a scan made with `/devices/{id}/capture-face/`.
+            It becomes the employee''s face, and the person is assigned to that device.'
     PatchedProfileRequest:
       type: object
       properties:

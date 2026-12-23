@@ -150,6 +150,10 @@ class DeviceAdapter(ABC):
     def iter_events(self, start: datetime, end: datetime) -> Iterator[AccessEvent]:
         """Stored unlock records with start <= occurred_at <= end, in no particular order."""
 
+    def capture_face(self, timeout: float) -> bytes:
+        """Photograph the next person who faces the device; returns the picture as JPEG."""
+        raise DeviceUnsupported("This transport cannot take a face photo.")
+
     def subscribe(self, on_event: Callable[[AccessEvent], None]) -> None:
         raise DeviceUnsupported("This transport has no usable event push; poll iter_events.")
 

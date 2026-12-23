@@ -3,12 +3,18 @@ from django.db.models import Q
 
 from apps.devices.models import AttendanceDevice, DeviceUser
 
+from .models import FaceCapture
 from .services import UNFINISHED, reconcile
 
 
 @shared_task
 def sync_device_user(device_user_id):
     reconcile(device_user_id)
+
+
+@shared_task
+def delete_expired_captures():
+    FaceCapture.delete_expired()
 
 
 @shared_task

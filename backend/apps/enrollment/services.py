@@ -10,12 +10,13 @@ import logging
 from django.db import transaction
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from apps.common.crypto import encrypt
 from apps.common.locks import try_lock
 from apps.devices.models import AttendanceDevice, DeviceUser, SyncState
 from apps.devices.services import open_device
 from integrations.dahua.base import DahuaError, DeviceRejected, Person
 
-from .models import CredentialEnrollment, EmployeeFace, EmployeePIN
+from .models import CredentialEnrollment, EmployeeFace, EmployeePIN, FaceCapture
 
 logger = logging.getLogger(__name__)
 Kind = CredentialEnrollment.Kind
@@ -27,6 +28,7 @@ UNFINISHED = [Status.PENDING, Status.REMOVING]
 FACE_MAX_BYTES = 100 * 1024  # NetSDK accepts at most 120 KB per photo.
 FACE_MIN_SIDE = 200
 FACE_MAX_SIDE = 1080
+CAPTURE_SECONDS = 20
 
 
 class InvalidPhoto(ValueError):
@@ -51,6 +53,31 @@ def prepare_photo(data):
         if output.tell() <= FACE_MAX_BYTES:
             return output.getvalue()
     raise InvalidPhoto("The photo is too detailed to fit the device's size limit.")
+
+
+# --- Scanning a person who is not saved yet ------------------------------------
+
+
+def capture_face(device, user):
+    """Let the device photograph whoever faces it. Raises DahuaError or InvalidPhoto."""
+    FaceCapture.delete_expired()
+    with try_lock(f"capture:{device.pk}") as acquired:
+        if not acquired:
+            raise DeviceRejected("Another scan is running on this device. Wait until it ends.")
+        with open_device(device) as adapter:
+            jpeg = adapter.capture_face(CAPTURE_SECONDS)
+    return FaceCapture.objects.create(
+        device=device, created_by=user, image_encrypted=encrypt(prepare_photo(jpeg))
+    )
+
+
+@transaction.atomic
+def use_capture(employee, capture):
+    """Make the scan the new employee's face and put the person on the device that took it."""
+    EmployeeFace.objects.create(employee=employee, image_encrypted=bytes(capture.image_encrypted))
+    device = capture.device
+    capture.delete()
+    enroll_face(employee, [device])
 
 
 # --- Recording what should be on the devices ----------------------------------
