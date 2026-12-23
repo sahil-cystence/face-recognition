@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+db.sqlite3
+db.sqlite3-*
+test_db.sqlite3*
+staticfiles/
+celerybeat-schedule*
+# Dahua's proprietary SDK must never be committed.
+sdk/
+*.dll
+*.so
+*.whl
+# The repository root ignores ".env*"; the template must stay tracked.
+!.env.example

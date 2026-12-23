@@ -1,0 +1,3 @@
+-r base.txt
+ruff==0.17.8
+tblib==3.2.2  # Tracebacks from parallel test runs.

@@ -1,0 +1,5036 @@
+openapi: 3.0.3
+info:
+  title: Dahua Attendance Management API
+  version: 1.0.0
+  description: |-
+    Employee, device, enrollment and attendance API for the Next.js frontend.
+
+    **Authentication:** `POST /api/v1/auth/login/`, then send `Authorization: Bearer <access>`.
+
+    **Timestamps** are ISO 8601 in UTC. `attendance_date` is the local working day.
+
+    **Lists** are paginated: `count`, `next`, `previous`, `results` (`page`, `page_size` up to 200).
+
+    **Errors** always have the shape `{code, message, errors}`; `errors` maps field names to messages and is only filled for validation errors.
+
+    **Device work is asynchronous:** requests that must reach a device return immediately and expose a `status` to poll.
+paths:
+  /api/v1/attendance/records/:
+    get:
+      operationId: attendance_records_list
+      description: Accepted punches, newest first. `date`, `date_from` and `date_to`
+        are working days.
+      summary: List attendance records
+      parameters:
+      - in: query
+        name: auth_method
+        schema:
+          type: string
+          enum:
+          - card
+          - face
+          - mixed
+          - other
+          - pin
+        description: |-
+          * `face` - Face
+          * `card` - Card
+          * `pin` - PIN
+          * `mixed` - Face, card or PIN (the device did not say which)
+          * `other` - Other (remote unlock, exit button, ...)
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department
+        schema:
+          type: integer
+      - in: query
+        name: device
+        schema:
+          type: integer
+      - in: query
+        name: direction
+        schema:
+          type: string
+          enum:
+          - in
+          - out
+          - unspecified
+        description: |-
+          * `in` - Check-in
+          * `out` - Check-out
+          * `unspecified` - Not specified
+      - in: query
+        name: employee
+        schema:
+          type: integer
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - Attendance
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAttendanceRecordList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/attendance/records/{id}/:
+    get:
+      operationId: attendance_records_retrieve
+      summary: Get an attendance record
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance record.
+        required: true
+      tags:
+      - Attendance
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttendanceRecord'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/attendance/summary/daily/:
+    get:
+      operationId: attendance_summary_daily_list
+      description: 'One entry per employee: first check-in, last check-out, worked,
+        late and early-leave minutes. Employees without a schedule are expected every
+        day and are never late.'
+      summary: Get the daily summary
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+        description: Defaults to today.
+      - in: query
+        name: department
+        schema:
+          type: integer
+      - in: query
+        name: device
+        schema:
+          type: integer
+        description: Only employees assigned to this device.
+      - in: query
+        name: employee
+        schema:
+          type: integer
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - Attendance
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDailySummaryList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/attendance/summary/monthly/:
+    get:
+      operationId: attendance_summary_monthly_list
+      description: One entry per employee with totals. The current month is counted
+        up to today.
+      summary: Get the monthly summary
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+      - in: query
+        name: device
+        schema:
+          type: integer
+        description: Only employees assigned to this device.
+      - in: query
+        name: employee
+        schema:
+          type: integer
+      - in: query
+        name: month
+        schema:
+          type: string
+          minLength: 1
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+        description: YYYY-MM. Defaults to this month.
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - Attendance
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMonthlySummaryList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/attendance/sync/:
+    post:
+      operationId: attendance_sync_create
+      description: 'Administrators only. Reads up to 31 days of stored records from
+        a device in the background. Repeating a period is safe: known events are skipped,
+        and events of people who have been mapped since then are processed.'
+      summary: Fetch historical attendance
+      tags:
+      - Synchronization
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistorySyncRequest'
+            examples:
+              OneWeek:
+                value:
+                  device: 1
+                  start: '2026-12-01T00:00:00Z'
+                  end: '2026-12-08T00:00:00Z'
+                summary: One week
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HistorySyncRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HistorySyncRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncLog'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/audit-logs/:
+    get:
+      operationId: audit_logs_list
+      description: Administrators only.
+      summary: List audit entries
+      parameters:
+      - in: query
+        name: action
+        schema:
+          type: string
+      - in: query
+        name: actor
+        schema:
+          type: integer
+      - in: query
+        name: created_at__gte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: created_at__lte
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: object_id
+        schema:
+          type: string
+      - in: query
+        name: object_type
+        schema:
+          type: string
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - Audit
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditLogList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: Exchange a username and password for a short-lived `access` token
+        and a longer-lived `refresh` token.
+      summary: Log in
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPairRequest'
+            examples:
+              Login:
+                value:
+                  username: hr.manager
+                  password: secret
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPairRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenObtainPairRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenObtainPair'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many attempts; retry later.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      summary: Get my profile
+      tags:
+      - Authentication
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+          description: ''
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: auth_me_partial_update
+      description: Only name and email can be changed here.
+      summary: Update my profile
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedProfileRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/auth/refresh/:
+    post:
+      operationId: auth_refresh_create
+      description: Exchange a valid `refresh` token for a new `access` token.
+      summary: Refresh the access token
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/departments/:
+    get:
+      operationId: departments_list
+      description: Small lookup tables that can only be deleted while unused.
+      summary: List departments
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - Departments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDepartmentList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: departments_create
+      description: Small lookup tables that can only be deleted while unused.
+      summary: Create a department
+      tags:
+      - Departments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DepartmentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DepartmentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DepartmentRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Department'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/departments/{id}/:
+    get:
+      operationId: departments_retrieve
+      description: Small lookup tables that can only be deleted while unused.
+      summary: Get a department
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this department.
+        required: true
+      tags:
+      - Departments
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Department'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: departments_partial_update
+      description: Small lookup tables that can only be deleted while unused.
+      summary: Rename a department
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this department.
+        required: true
+      tags:
+      - Departments
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDepartmentRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDepartmentRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDepartmentRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Department'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: departments_destroy
+      description: Fails with 409 while employees belong to it.
+      summary: Delete a department
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this department.
+        required: true
+      tags:
+      - Departments
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/device-events/:
+    get:
+      operationId: device_events_list
+      description: Everything the devices reported, including failures (`outcome=failure`)
+        and unknown people (`processing=unknown_user`).
+      summary: List device events
+      parameters:
+      - in: query
+        name: auth_method
+        schema:
+          type: string
+          enum:
+          - card
+          - face
+          - mixed
+          - other
+          - pin
+        description: |-
+          * `face` - Face
+          * `card` - Card
+          * `pin` - PIN
+          * `mixed` - Face, card or PIN (the device did not say which)
+          * `other` - Other (remote unlock, exit button, ...)
+      - in: query
+        name: device
+        schema:
+          type: integer
+      - in: query
+        name: device_user_id
+        schema:
+          type: string
+      - in: query
+        name: employee
+        schema:
+          type: integer
+      - in: query
+        name: occurred_after
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: occurred_before
+        schema:
+          type: string
+          format: date-time
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - in: query
+        name: outcome
+        schema:
+          type: string
+          enum:
+          - failure
+          - success
+        description: |-
+          * `success` - Authentication succeeded
+          * `failure` - Authentication failed
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: processing
+        schema:
+          type: string
+          enum:
+          - failed_auth
+          - invalid_time
+          - not_attendance
+          - recorded
+          - repeated
+          - unknown_user
+        description: |-
+          * `recorded` - Attendance recorded
+          * `failed_auth` - Authentication failed
+          * `not_attendance` - Not a face, card or PIN punch
+          * `unknown_user` - The person ID is not mapped to an employee
+          * `repeated` - Repeats a punch made moments before
+          * `invalid_time` - The device clock is ahead of real time
+      - in: query
+        name: source
+        schema:
+          type: string
+          enum:
+          - bridge
+          - history
+          - realtime
+        description: |-
+          * `realtime` - Received live
+          * `history` - Read from the device's records
+          * `bridge` - Pushed through the ingestion API
+      tags:
+      - Device events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDeviceEventList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/device-events/{id}/:
+    get:
+      operationId: device_events_retrieve
+      description: Includes the original device data in `raw`.
+      summary: Get a device event
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this device event.
+        required: true
+      tags:
+      - Device events
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceEventDetail'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/device-events/ingest/:
+    post:
+      operationId: device_events_ingest_create
+      description: For an on-site bridge that reads a device this server cannot reach.
+        Not needed by the frontend. Requires the `integration` or `admin` role. Sending
+        the same event again is safe.
+      summary: Push device events
+      tags:
+      - Device events
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestRequest'
+            examples:
+              FacePunch:
+                value:
+                  device: 1
+                  events:
+                  - occurred_at: '2026-12-23T08:58:12+05:00'
+                    device_user_id: EMP-0001
+                    auth_method: face
+                    success: true
+                summary: Face punch
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/IngestRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IngestRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestResult'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/devices/:
+    get:
+      operationId: devices_list
+      description: Record create and update calls of a ModelViewSet, naming fields
+        but never values.
+      summary: List devices
+      parameters:
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - auth_failed
+          - offline
+          - online
+          - unknown
+        description: |-
+          * `unknown` - Not checked yet
+          * `online` - Online
+          * `offline` - Offline
+          * `auth_failed` - Login rejected; correct the credentials
+      - in: query
+        name: transport
+        schema:
+          type: string
+          enum:
+          - cgi
+          - netsdk
+        description: |-
+          * `netsdk` - Dahua NetSDK (real-time push)
+          * `cgi` - HTTP CGI (polling)
+      tags:
+      - Devices
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDeviceList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: devices_create
+      description: 'Administrators only. Use `transport: netsdk` (TCP, default port
+        37777) for live events, or `cgi` (HTTP) where the native SDK is not available.
+        Set `timezone` to the zone of the device''s clock.'
+      summary: Register a device
+      tags:
+      - Devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRequest'
+            examples:
+              MainEntrance:
+                value:
+                  name: Main entrance
+                  transport: netsdk
+                  host: 192.168.1.108
+                  sdk_port: 37777
+                  username: admin
+                  password: device-password
+                  timezone: Asia/Karachi
+                  direction_mode: unspecified
+                summary: Main entrance
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeviceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeviceRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/devices/{id}/:
+    get:
+      operationId: devices_retrieve
+      description: Record create and update calls of a ModelViewSet, naming fields
+        but never values.
+      summary: Get a device
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance device.
+        required: true
+      tags:
+      - Devices
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: devices_partial_update
+      description: Administrators only. Changing `host` or `username` requires `password`.
+        Set `is_active` to false to retire a device.
+      summary: Update a device
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance device.
+        required: true
+      tags:
+      - Devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDeviceRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/devices/{id}/status/:
+    get:
+      operationId: devices_status_retrieve
+      description: Last known state from background checks; it does not contact the
+        device.
+      summary: Get the connection status
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance device.
+        required: true
+      tags:
+      - Devices
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceStatus'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/devices/{id}/sync/:
+    post:
+      operationId: devices_sync_create
+      description: Retries every person or credential the device does not have yet,
+        and fetches new attendance events. Runs in the background; poll the sync log.
+      summary: Synchronize a device
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance device.
+        required: true
+      tags:
+      - Devices
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSyncResult'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/devices/{id}/test-connection/:
+    post:
+      operationId: devices_test_connection_create
+      description: 'Logs in and reads the identity and clock. Answers 200 with `ok:
+        false` and an `error` when the device cannot be used. Can take several seconds.'
+      summary: Test the connection
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance device.
+        required: true
+      tags:
+      - Devices
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionTest'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/devices/{id}/users/:
+    get:
+      operationId: devices_users_list
+      description: Record create and update calls of a ModelViewSet, naming fields
+        but never values.
+      summary: List the people on a device
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance device.
+        required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - auth_failed
+          - offline
+          - online
+          - unknown
+        description: |-
+          * `unknown` - Not checked yet
+          * `online` - Online
+          * `offline` - Offline
+          * `auth_failed` - Login rejected; correct the credentials
+      tags:
+      - Devices
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDeviceUserList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: devices_users_create
+      description: Writes the person with their face, cards and PIN to the device
+        in the background. Poll `status` until it is `synced` or `failed`.
+      summary: Assign an employee to a device
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance device.
+        required: true
+      tags:
+      - Devices
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignEmployeeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssignEmployeeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssignEmployeeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUser'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/devices/{id}/users/{employee_id}/:
+    delete:
+      operationId: devices_users_destroy
+      description: Deletes the person, face, cards and PIN from the device in the
+        background. `status` goes from `removing` to `removed`; it stays `removing`
+        until the device confirms.
+      summary: Remove an employee from a device
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this attendance device.
+        required: true
+      tags:
+      - Devices
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUser'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/:
+    get:
+      operationId: employees_list
+      description: '`search` matches the code, name, email and phone number.'
+      summary: List and search employees
+      parameters:
+      - in: query
+        name: department
+        schema:
+          type: integer
+      - in: query
+        name: is_active
+        schema:
+          type: boolean
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: schedule
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - Employees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEmployeeList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: employees_create
+      description: Record create and update calls of a ModelViewSet, naming fields
+        but never values.
+      summary: Create an employee
+      tags:
+      - Employees
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeRequest'
+            examples:
+              Employee:
+                value:
+                  employee_code: EMP-0001
+                  full_name: Sara Khan
+                  email: sara@example.com
+                  department: 1
+                  schedule: 1
+                  hire_date: '2026-01-05'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmployeeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmployeeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Employee'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{employee_id}/attendance/:
+    get:
+      operationId: employees_attendance_list
+      summary: Get an employee's attendance history
+      parameters:
+      - in: query
+        name: auth_method
+        schema:
+          type: string
+          enum:
+          - card
+          - face
+          - mixed
+          - other
+          - pin
+        description: |-
+          * `face` - Face
+          * `card` - Card
+          * `pin` - PIN
+          * `mixed` - Face, card or PIN (the device did not say which)
+          * `other` - Other (remote unlock, exit button, ...)
+      - in: query
+        name: date
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: department
+        schema:
+          type: integer
+      - in: query
+        name: device
+        schema:
+          type: integer
+      - in: query
+        name: direction
+        schema:
+          type: string
+          enum:
+          - in
+          - out
+          - unspecified
+        description: |-
+          * `in` - Check-in
+          * `out` - Check-out
+          * `unspecified` - Not specified
+      - in: query
+        name: employee
+        schema:
+          type: integer
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - Attendance
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAttendanceRecordList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{employee_id}/cards/:
+    get:
+      operationId: employees_cards_list
+      description: Base for /employees/{employee_id}/... endpoints.
+      summary: List an employee's cards
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - Cards
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCardList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: employees_cards_create
+      description: Sent to every device the employee is assigned to. A card can belong
+        to only one employee at a time.
+      summary: Assign an RFID card
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Cards
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CardRequest'
+            examples:
+              Card:
+                value:
+                  card_number: FB66983B
+                  label: White card
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CardRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CardRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{employee_id}/cards/{card_id}/:
+    delete:
+      operationId: employees_cards_destroy
+      description: Frees the card for reassignment and deletes it from every device
+        in the background.
+      summary: Remove an RFID card
+      parameters:
+      - in: path
+        name: card_id
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Cards
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{employee_id}/enrollments/:
+    get:
+      operationId: employees_enrollments_list
+      description: 'One entry per device and credential. Poll after an enrollment:
+        `pending` becomes `synced`, or `failed` with the device''s reason in `message`.'
+      summary: List an employee's credentials per device
+      parameters:
+      - in: query
+        name: device
+        schema:
+          type: integer
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      - in: query
+        name: kind
+        schema:
+          type: string
+          enum:
+          - card
+          - face
+          - pin
+        description: |-
+          * `face` - Face
+          * `card` - Card
+          * `pin` - PIN
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - failed
+          - pending
+          - removed
+          - removing
+          - synced
+        description: |-
+          * `pending` - Waiting to be written to the device
+          * `synced` - On the device
+          * `failed` - Rejected by the device
+          * `removing` - Waiting to be removed from the device
+          * `removed` - Removed from the device
+      tags:
+      - Enrollment status
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedEnrollmentList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{employee_id}/face/:
+    get:
+      operationId: employees_face_retrieve
+      description: 404 when no photo is stored. The photo itself is never returned.
+      summary: Get face photo metadata
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Face enrollment
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Face'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: employees_face_update
+      description: Send `multipart/form-data`. The photo is stored encrypted. A replacement
+        is sent to every device where the face is already enrolled; use the enroll
+        endpoint for new devices.
+      summary: Upload or replace the face photo
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Face enrollment
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FaceUploadRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Face'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: employees_face_destroy
+      description: Deletes the stored photo at once, and the face from every device
+        in the background.
+      summary: Remove the face
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Face enrollment
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{employee_id}/face/enroll/:
+    post:
+      operationId: employees_face_enroll_create
+      description: Requires an uploaded photo. An employee who is not on a device
+        yet is assigned to it first. Poll the enrollment list for the outcome.
+      summary: Enroll the face on devices
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Face enrollment
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FaceEnrollRequest'
+            examples:
+              TwoDevices:
+                value:
+                  devices:
+                  - 1
+                  - 2
+                summary: Two devices
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FaceEnrollRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FaceEnrollRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Enrollment'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{employee_id}/pin/:
+    get:
+      operationId: employees_pin_retrieve
+      description: The PIN itself is never returned.
+      summary: Check whether a PIN is set
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - PIN
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PinStatus'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: employees_pin_update
+      description: Stored encrypted and sent to every device the employee is assigned
+        to.
+      summary: Set or change the PIN
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - PIN
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinRequest'
+            examples:
+              PIN:
+                value:
+                  pin: '482913'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PinRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PinRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PinStatus'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: employees_pin_destroy
+      description: Deletes it here at once and from every device in the background.
+      summary: Remove the PIN
+      parameters:
+      - in: path
+        name: employee_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - PIN
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{id}/:
+    get:
+      operationId: employees_retrieve
+      description: Record create and update calls of a ModelViewSet, naming fields
+        but never values.
+      summary: Get an employee
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this employee.
+        required: true
+      tags:
+      - Employees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Employee'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: employees_partial_update
+      description: '`is_active` is changed through the activate / deactivate actions.'
+      summary: Update an employee
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this employee.
+        required: true
+      tags:
+      - Employees
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedEmployeeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedEmployeeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedEmployeeRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Employee'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{id}/activate/:
+    post:
+      operationId: employees_activate_create
+      description: Does not restore device access; assign the employee to devices
+        again.
+      summary: Reactivate an employee
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this employee.
+        required: true
+      tags:
+      - Employees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Employee'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/employees/{id}/deactivate/:
+    post:
+      operationId: employees_deactivate_create
+      description: Also removes the person, face, cards and PIN from every device,
+        so access ends too. History is kept.
+      summary: Deactivate an employee
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this employee.
+        required: true
+      tags:
+      - Employees
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Employee'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/schedules/:
+    get:
+      operationId: schedules_list
+      description: Small lookup tables that can only be deleted while unused.
+      summary: List work schedules
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - Work schedules
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWorkScheduleList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: schedules_create
+      description: Times are local to the device. The optional `check_in_*` / `check_out_*`
+        windows decide the direction of punches on devices in `schedule` direction
+        mode.
+      summary: Create a work schedule
+      tags:
+      - Work schedules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkScheduleRequest'
+            examples:
+              NightShift:
+                value:
+                  name: Night
+                  start_time: '22:00'
+                  end_time: 06:00
+                  day_starts_at: '12:00'
+                  work_days:
+                  - 0
+                  - 1
+                  - 2
+                  - 3
+                  - 4
+                  late_grace_minutes: 10
+                  check_in_from: '20:00'
+                  check_in_until: 01:00
+                  check_out_from: 04:00
+                  check_out_until: 09:00
+                summary: Night shift
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WorkScheduleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WorkScheduleRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkSchedule'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/schedules/{id}/:
+    get:
+      operationId: schedules_retrieve
+      description: Small lookup tables that can only be deleted while unused.
+      summary: Get a work schedule
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this work schedule.
+        required: true
+      tags:
+      - Work schedules
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkSchedule'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: schedules_partial_update
+      description: Small lookup tables that can only be deleted while unused.
+      summary: Update a work schedule
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this work schedule.
+        required: true
+      tags:
+      - Work schedules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWorkScheduleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedWorkScheduleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedWorkScheduleRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkSchedule'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: schedules_destroy
+      description: Fails with 409 while employees use it.
+      summary: Delete a work schedule
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this work schedule.
+        required: true
+      tags:
+      - Work schedules
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/sync-logs/:
+    get:
+      operationId: sync_logs_list
+      description: Newest first; filter by `device`.
+      summary: List synchronization runs
+      parameters:
+      - in: query
+        name: device
+        schema:
+          type: integer
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+          enum:
+          - failed
+          - queued
+          - running
+          - succeeded
+        description: |-
+          * `queued` - Queued
+          * `running` - Running
+          * `succeeded` - Succeeded
+          * `failed` - Failed
+      - in: query
+        name: trigger
+        schema:
+          type: string
+          enum:
+          - manual
+          - reconnect
+          - scheduled
+        description: |-
+          * `manual` - Requested through the API
+          * `scheduled` - Periodic job
+          * `reconnect` - Listener catching up after (re)connecting
+      tags:
+      - Synchronization
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSyncLogList'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/sync-logs/{id}/:
+    get:
+      operationId: sync_logs_retrieve
+      description: Poll this until `status` is `succeeded` or `failed`.
+      summary: Get a synchronization run
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this device sync log.
+        required: true
+      tags:
+      - Synchronization
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncLog'
+          description: ''
+        '400':
+          description: Validation failed; `errors` maps each field to its messages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, invalid or expired access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: The signed-in role is not allowed to do this.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    AssignEmployeeRequest:
+      type: object
+      properties:
+        employee:
+          type: integer
+        device_user_id:
+          type: string
+          minLength: 1
+          description: Person ID on the device. Defaults to the employee code. Give
+            the existing ID when the person is already enrolled on the device.
+          pattern: ^[A-Za-z0-9_-]{1,30}$
+          maxLength: 30
+      required:
+      - employee
+    AttendanceRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        employee:
+          type: integer
+        employee_code:
+          type: string
+          readOnly: true
+        employee_name:
+          type: string
+          readOnly: true
+        department:
+          type: integer
+          readOnly: true
+          nullable: true
+        device:
+          type: integer
+        device_name:
+          type: string
+          readOnly: true
+        occurred_at:
+          type: string
+          format: date-time
+        attendance_date:
+          type: string
+          format: date
+          description: Working day in the device's local time.
+        direction:
+          $ref: '#/components/schemas/DirectionEnum'
+        auth_method:
+          $ref: '#/components/schemas/AuthMethodEnum'
+        event:
+          type: integer
+      required:
+      - attendance_date
+      - auth_method
+      - department
+      - device
+      - device_name
+      - direction
+      - employee
+      - employee_code
+      - employee_name
+      - event
+      - id
+      - occurred_at
+    AuditLog:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        actor:
+          type: integer
+          nullable: true
+        actor_username:
+          type: string
+          readOnly: true
+        action:
+          type: string
+          maxLength: 64
+        object_type:
+          type: string
+          maxLength: 64
+        object_id:
+          type: string
+          maxLength: 64
+        detail: {}
+        ip_address:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - action
+      - actor_username
+      - created_at
+      - id
+    AuthMethodEnum:
+      enum:
+      - face
+      - card
+      - pin
+      - mixed
+      - other
+      type: string
+      description: |-
+        * `face` - Face
+        * `card` - Card
+        * `pin` - PIN
+        * `mixed` - Face, card or PIN (the device did not say which)
+        * `other` - Other (remote unlock, exit button, ...)
+    Card:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        employee:
+          type: integer
+          readOnly: true
+        card_number:
+          type: string
+          maxLength: 31
+        label:
+          type: string
+          maxLength: 100
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - card_number
+      - created_at
+      - employee
+      - id
+    CardRequest:
+      type: object
+      properties:
+        card_number:
+          type: string
+          minLength: 1
+          maxLength: 31
+        label:
+          type: string
+          maxLength: 100
+      required:
+      - card_number
+    ConnectionStatusEnum:
+      enum:
+      - unknown
+      - online
+      - offline
+      - auth_failed
+      type: string
+      description: |-
+        * `unknown` - Not checked yet
+        * `online` - Online
+        * `offline` - Offline
+        * `auth_failed` - Login rejected; correct the credentials
+    ConnectionTest:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        error:
+          type: string
+        device_time:
+          type: string
+          format: date-time
+          nullable: true
+        clock_drift_seconds:
+          type: integer
+          nullable: true
+          description: Large values mean a wrong device clock or `timezone`.
+        device:
+          $ref: '#/components/schemas/Device'
+      required:
+      - clock_drift_seconds
+      - device
+      - device_time
+      - error
+      - ok
+    DailySummary:
+      type: object
+      properties:
+        employee:
+          type: integer
+        employee_code:
+          type: string
+        employee_name:
+          type: string
+        department:
+          type: integer
+          nullable: true
+        department_name:
+          type: string
+          nullable: true
+        date:
+          type: string
+          format: date
+        is_work_day:
+          type: boolean
+        status:
+          allOf:
+          - $ref: '#/components/schemas/DailySummaryStatusEnum'
+          description: |-
+            `incomplete`: a check-in or a check-out is missing.
+
+            * `present` - present
+            * `incomplete` - incomplete
+            * `absent` - absent
+            * `day_off` - day_off
+        check_in:
+          type: string
+          format: date-time
+          nullable: true
+        check_out:
+          type: string
+          format: date-time
+          nullable: true
+        worked_minutes:
+          type: integer
+          nullable: true
+          description: From first check-in to last check-out, breaks included.
+        late_minutes:
+          type: integer
+        early_leave_minutes:
+          type: integer
+        punches:
+          type: integer
+      required:
+      - check_in
+      - check_out
+      - date
+      - department
+      - department_name
+      - early_leave_minutes
+      - employee
+      - employee_code
+      - employee_name
+      - is_work_day
+      - late_minutes
+      - punches
+      - status
+      - worked_minutes
+    DailySummaryStatusEnum:
+      enum:
+      - present
+      - incomplete
+      - absent
+      - day_off
+      type: string
+      description: |-
+        * `present` - present
+        * `incomplete` - incomplete
+        * `absent` - absent
+        * `day_off` - day_off
+    Department:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - name
+      - updated_at
+    DepartmentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+      - name
+    Device:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        location:
+          type: string
+          maxLength: 200
+        model_name:
+          type: string
+          readOnly: true
+        serial_number:
+          type: string
+          readOnly: true
+        firmware:
+          type: string
+          readOnly: true
+        transport:
+          $ref: '#/components/schemas/TransportEnum'
+        host:
+          type: string
+          maxLength: 253
+        sdk_port:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        http_port:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        use_https:
+          type: boolean
+        username:
+          type: string
+          maxLength: 63
+        timezone:
+          type: string
+          maxLength: 64
+        clock_is_utc:
+          type: boolean
+          description: Set when the device reports zone-less timestamps in UTC instead
+            of local time.
+        direction_mode:
+          $ref: '#/components/schemas/DirectionModeEnum'
+        is_active:
+          type: boolean
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ConnectionStatusEnum'
+          readOnly: true
+        last_error:
+          type: string
+          readOnly: true
+        last_seen_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - firmware
+      - host
+      - id
+      - last_error
+      - last_seen_at
+      - model_name
+      - name
+      - serial_number
+      - status
+      - updated_at
+      - username
+    DeviceEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        device:
+          type: integer
+        device_name:
+          type: string
+          readOnly: true
+        source:
+          $ref: '#/components/schemas/SourceEnum'
+        occurred_at:
+          type: string
+          format: date-time
+        received_at:
+          type: string
+          format: date-time
+          readOnly: true
+        device_user_id:
+          type: string
+          maxLength: 64
+        card_number:
+          type: string
+          maxLength: 64
+        employee:
+          type: integer
+          nullable: true
+        employee_name:
+          type: string
+          readOnly: true
+          nullable: true
+        auth_method:
+          $ref: '#/components/schemas/AuthMethodEnum'
+        method_code:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+          description: The unlock method exactly as the device sent it.
+        outcome:
+          $ref: '#/components/schemas/OutcomeEnum'
+        error_code:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        direction:
+          $ref: '#/components/schemas/DirectionEnum'
+        door:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        record_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+          nullable: true
+        processing:
+          $ref: '#/components/schemas/EventProcessingStatusEnum'
+      required:
+      - auth_method
+      - device
+      - device_name
+      - employee_name
+      - id
+      - method_code
+      - occurred_at
+      - outcome
+      - processing
+      - received_at
+      - source
+    DeviceEventDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        device:
+          type: integer
+        device_name:
+          type: string
+          readOnly: true
+        source:
+          $ref: '#/components/schemas/SourceEnum'
+        occurred_at:
+          type: string
+          format: date-time
+        received_at:
+          type: string
+          format: date-time
+          readOnly: true
+        device_user_id:
+          type: string
+          maxLength: 64
+        card_number:
+          type: string
+          maxLength: 64
+        employee:
+          type: integer
+          nullable: true
+        employee_name:
+          type: string
+          readOnly: true
+          nullable: true
+        auth_method:
+          $ref: '#/components/schemas/AuthMethodEnum'
+        method_code:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+          description: The unlock method exactly as the device sent it.
+        outcome:
+          $ref: '#/components/schemas/OutcomeEnum'
+        error_code:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        direction:
+          $ref: '#/components/schemas/DirectionEnum'
+        door:
+          type: integer
+          maximum: 2147483647
+          minimum: -2147483648
+        record_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+          nullable: true
+        processing:
+          $ref: '#/components/schemas/EventProcessingStatusEnum'
+        raw:
+          description: The device's data, without passwords.
+      required:
+      - auth_method
+      - device
+      - device_name
+      - employee_name
+      - id
+      - method_code
+      - occurred_at
+      - outcome
+      - processing
+      - received_at
+      - source
+    DeviceRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        location:
+          type: string
+          maxLength: 200
+        transport:
+          $ref: '#/components/schemas/TransportEnum'
+        host:
+          type: string
+          minLength: 1
+          maxLength: 253
+        sdk_port:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        http_port:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        use_https:
+          type: boolean
+        username:
+          type: string
+          minLength: 1
+          maxLength: 63
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: Stored encrypted and never returned.
+          maxLength: 63
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        clock_is_utc:
+          type: boolean
+          description: Set when the device reports zone-less timestamps in UTC instead
+            of local time.
+        direction_mode:
+          $ref: '#/components/schemas/DirectionModeEnum'
+        is_active:
+          type: boolean
+      required:
+      - host
+      - name
+      - password
+      - username
+    DeviceStatus:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ConnectionStatusEnum'
+          readOnly: true
+        last_error:
+          type: string
+          readOnly: true
+        last_seen_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        listener_heartbeat_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        event_cursor:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        last_sync:
+          allOf:
+          - $ref: '#/components/schemas/SyncLog'
+          nullable: true
+          readOnly: true
+      required:
+      - event_cursor
+      - id
+      - last_error
+      - last_seen_at
+      - last_sync
+      - listener_heartbeat_at
+      - status
+    DeviceSyncResult:
+      type: object
+      properties:
+        queued_people:
+          type: integer
+        sync_log:
+          $ref: '#/components/schemas/SyncLog'
+      required:
+      - queued_people
+      - sync_log
+    DeviceSyncStateEnum:
+      enum:
+      - pending
+      - synced
+      - failed
+      - removing
+      - removed
+      type: string
+      description: |-
+        * `pending` - Waiting to be written to the device
+        * `synced` - On the device
+        * `failed` - Rejected by the device
+        * `removing` - Waiting to be removed from the device
+        * `removed` - Removed from the device
+    DeviceUser:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        device:
+          type: integer
+        device_name:
+          type: string
+          readOnly: true
+        employee:
+          type: integer
+        employee_code:
+          type: string
+          readOnly: true
+        employee_name:
+          type: string
+          readOnly: true
+        device_user_id:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,30}$
+          maxLength: 30
+        status:
+          $ref: '#/components/schemas/DeviceSyncStateEnum'
+        message:
+          type: string
+          maxLength: 300
+        requested_at:
+          type: string
+          format: date-time
+        synced_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - device
+      - device_name
+      - device_user_id
+      - employee
+      - employee_code
+      - employee_name
+      - id
+    DirectionEnum:
+      enum:
+      - in
+      - out
+      - unspecified
+      type: string
+      description: |-
+        * `in` - Check-in
+        * `out` - Check-out
+        * `unspecified` - Not specified
+    DirectionModeEnum:
+      enum:
+      - unspecified
+      - entry
+      - exit
+      - device
+      - schedule
+      type: string
+      description: |-
+        * `unspecified` - Single device: first punch in, last punch out
+        * `entry` - Entry device: every punch is a check-in
+        * `exit` - Exit device: every punch is a check-out
+        * `device` - Use the direction the device reports
+        * `schedule` - Use the employee's schedule windows
+    Employee:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        employee_code:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{1,30}$
+          maxLength: 30
+        full_name:
+          type: string
+          maxLength: 100
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          maxLength: 32
+        job_title:
+          type: string
+          maxLength: 100
+        department:
+          type: integer
+          nullable: true
+        department_name:
+          type: string
+          readOnly: true
+        schedule:
+          type: integer
+          nullable: true
+        schedule_name:
+          type: string
+          readOnly: true
+        hire_date:
+          type: string
+          format: date
+          nullable: true
+        is_active:
+          type: boolean
+          readOnly: true
+        deactivated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - deactivated_at
+      - department_name
+      - employee_code
+      - full_name
+      - id
+      - is_active
+      - schedule_name
+      - updated_at
+    EmployeeRequest:
+      type: object
+      properties:
+        employee_code:
+          type: string
+          minLength: 1
+          pattern: ^[A-Za-z0-9_-]{1,30}$
+          maxLength: 30
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          maxLength: 32
+        job_title:
+          type: string
+          maxLength: 100
+        department:
+          type: integer
+          nullable: true
+        schedule:
+          type: integer
+          nullable: true
+        hire_date:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - employee_code
+      - full_name
+    Enrollment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          $ref: '#/components/schemas/KindEnum'
+        card:
+          type: integer
+          nullable: true
+        device:
+          type: integer
+          readOnly: true
+        device_name:
+          type: string
+          readOnly: true
+        device_user_id:
+          type: string
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/DeviceSyncStateEnum'
+        message:
+          type: string
+          maxLength: 300
+        requested_at:
+          type: string
+          format: date-time
+        synced_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - device
+      - device_name
+      - device_user_id
+      - id
+      - kind
+    EventProcessingStatusEnum:
+      enum:
+      - recorded
+      - failed_auth
+      - not_attendance
+      - unknown_user
+      - repeated
+      - invalid_time
+      type: string
+      description: |-
+        * `recorded` - Attendance recorded
+        * `failed_auth` - Authentication failed
+        * `not_attendance` - Not a face, card or PIN punch
+        * `unknown_user` - The person ID is not mapped to an employee
+        * `repeated` - Repeats a punch made moments before
+        * `invalid_time` - The device clock is ahead of real time
+    Face:
+      type: object
+      description: Metadata only. The photo itself never leaves the server through
+        the API.
+      properties:
+        employee:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - employee
+      - updated_at
+    FaceEnrollRequest:
+      type: object
+      properties:
+        devices:
+          type: array
+          items:
+            type: integer
+          description: IDs of the active devices that should recognize this face.
+      required:
+      - devices
+    FaceUploadRequest:
+      type: object
+      properties:
+        image:
+          type: string
+          format: binary
+          description: JPEG or PNG, up to 5 MB, one person facing the camera.
+      required:
+      - image
+    HistorySyncRequest:
+      type: object
+      properties:
+        device:
+          type: integer
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+      required:
+      - device
+      - end
+      - start
+    IncomingEventRequest:
+      type: object
+      properties:
+        occurred_at:
+          type: string
+          format: date-time
+          description: ISO 8601 with a UTC offset.
+        device_user_id:
+          type: string
+          default: ''
+          maxLength: 64
+        card_number:
+          type: string
+          default: ''
+          maxLength: 64
+        auth_method:
+          $ref: '#/components/schemas/AuthMethodEnum'
+        method_code:
+          type: integer
+          maximum: 9999
+          minimum: -1
+          default: -1
+          description: The device's own code, if known.
+        success:
+          type: boolean
+        error_code:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          default: 0
+        direction:
+          allOf:
+          - $ref: '#/components/schemas/DirectionEnum'
+          default: unspecified
+        door:
+          type: integer
+          maximum: 1000
+          minimum: 0
+          default: 0
+        record_number:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        raw:
+          type: object
+          additionalProperties: {}
+          description: Original data; passwords are dropped.
+      required:
+      - auth_method
+      - occurred_at
+      - success
+    IngestRequest:
+      type: object
+      properties:
+        device:
+          type: integer
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/IncomingEventRequest'
+      required:
+      - device
+      - events
+    IngestResult:
+      type: object
+      properties:
+        received:
+          type: integer
+        created:
+          type: integer
+          description: New events; the rest were already known.
+        recorded:
+          type: integer
+          description: Events that became attendance records.
+      required:
+      - created
+      - received
+      - recorded
+    KindEnum:
+      enum:
+      - face
+      - card
+      - pin
+      type: string
+      description: |-
+        * `face` - Face
+        * `card` - Card
+        * `pin` - PIN
+    MonthlySummary:
+      type: object
+      properties:
+        employee:
+          type: integer
+        employee_code:
+          type: string
+        employee_name:
+          type: string
+        department:
+          type: integer
+          nullable: true
+        department_name:
+          type: string
+          nullable: true
+        month:
+          type: string
+        work_days:
+          type: integer
+          description: Scheduled days so far in this month.
+        present_days:
+          type: integer
+          description: Days with any punch.
+        absent_days:
+          type: integer
+        incomplete_days:
+          type: integer
+        late_days:
+          type: integer
+        late_minutes:
+          type: integer
+        early_leave_minutes:
+          type: integer
+        worked_minutes:
+          type: integer
+      required:
+      - absent_days
+      - department
+      - department_name
+      - early_leave_minutes
+      - employee
+      - employee_code
+      - employee_name
+      - incomplete_days
+      - late_days
+      - late_minutes
+      - month
+      - present_days
+      - work_days
+      - worked_minutes
+    OutcomeEnum:
+      enum:
+      - success
+      - failure
+      type: string
+      description: |-
+        * `success` - Authentication succeeded
+        * `failure` - Authentication failed
+    PaginatedAttendanceRecordList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttendanceRecord'
+    PaginatedAuditLogList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLog'
+    PaginatedCardList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Card'
+    PaginatedDailySummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DailySummary'
+    PaginatedDepartmentList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Department'
+    PaginatedDeviceEventList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceEvent'
+    PaginatedDeviceList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+    PaginatedDeviceUserList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceUser'
+    PaginatedEmployeeList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Employee'
+    PaginatedEnrollmentList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Enrollment'
+    PaginatedMonthlySummaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonthlySummary'
+    PaginatedSyncLogList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncLog'
+    PaginatedWorkScheduleList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkSchedule'
+    PatchedDepartmentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+    PatchedDeviceRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        location:
+          type: string
+          maxLength: 200
+        transport:
+          $ref: '#/components/schemas/TransportEnum'
+        host:
+          type: string
+          minLength: 1
+          maxLength: 253
+        sdk_port:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        http_port:
+          type: integer
+          maximum: 65535
+          minimum: 1
+        use_https:
+          type: boolean
+        username:
+          type: string
+          minLength: 1
+          maxLength: 63
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: Stored encrypted and never returned.
+          maxLength: 63
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        clock_is_utc:
+          type: boolean
+          description: Set when the device reports zone-less timestamps in UTC instead
+            of local time.
+        direction_mode:
+          $ref: '#/components/schemas/DirectionModeEnum'
+        is_active:
+          type: boolean
+    PatchedEmployeeRequest:
+      type: object
+      properties:
+        employee_code:
+          type: string
+          minLength: 1
+          pattern: ^[A-Za-z0-9_-]{1,30}$
+          maxLength: 30
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        phone:
+          type: string
+          maxLength: 32
+        job_title:
+          type: string
+          maxLength: 100
+        department:
+          type: integer
+          nullable: true
+        schedule:
+          type: integer
+          nullable: true
+        hire_date:
+          type: string
+          format: date
+          nullable: true
+    PatchedProfileRequest:
+      type: object
+      properties:
+        email:
+          title: Email address
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        first_name:
+          type: string
+          maxLength: 150
+        last_name:
+          type: string
+          maxLength: 150
+    PatchedWorkScheduleRequest:
+      type: object
+      properties:
+        work_days:
+          type: array
+          items:
+            type: integer
+            maximum: 6
+            minimum: 0
+          description: Weekday numbers, 0 = Monday to 6 = Sunday.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        late_grace_minutes:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        day_starts_at:
+          type: string
+          format: time
+          description: Punches before this time belong to the previous day. Set it
+            between two shifts, e.g. 12:00 for a 22:00-06:00 night shift.
+        check_in_from:
+          type: string
+          format: time
+          nullable: true
+        check_in_until:
+          type: string
+          format: time
+          nullable: true
+        check_out_from:
+          type: string
+          format: time
+          nullable: true
+        check_out_until:
+          type: string
+          format: time
+          nullable: true
+    PinRequest:
+      type: object
+      properties:
+        pin:
+          type: string
+          writeOnly: true
+          minLength: 1
+          description: 4 to 8 digits.
+          pattern: ^[0-9]{4,8}$
+      required:
+      - pin
+    PinStatus:
+      type: object
+      properties:
+        is_set:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - is_set
+      - updated_at
+    Profile:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          description: Required. 150 characters or fewer. Letters, digits and @/./+/-/_
+            only.
+        email:
+          title: Email address
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
+        first_name:
+          type: string
+          maxLength: 150
+        last_name:
+          type: string
+          maxLength: 150
+        role:
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          readOnly: true
+        is_superuser:
+          type: boolean
+          readOnly: true
+          title: Superuser status
+          description: Designates that this user has all permissions without explicitly
+            assigning them.
+      required:
+      - id
+      - is_superuser
+      - role
+      - username
+    RoleEnum:
+      enum:
+      - admin
+      - hr
+      - viewer
+      - integration
+      type: string
+      description: |-
+        * `admin` - Administrator
+        * `hr` - HR
+        * `viewer` - Viewer
+        * `integration` - Integration
+    SourceEnum:
+      enum:
+      - realtime
+      - history
+      - bridge
+      type: string
+      description: |-
+        * `realtime` - Received live
+        * `history` - Read from the device's records
+        * `bridge` - Pushed through the ingestion API
+    SyncLog:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        device:
+          type: integer
+        device_name:
+          type: string
+          readOnly: true
+        trigger:
+          $ref: '#/components/schemas/TriggerEnum'
+        status:
+          $ref: '#/components/schemas/SyncStatusEnum'
+        range_start:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'Empty: continue after the last synchronized event.'
+        range_end:
+          type: string
+          format: date-time
+          nullable: true
+        events_fetched:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        events_created:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        events_failed:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        error:
+          type: string
+          maxLength: 300
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - created_at
+      - device
+      - device_name
+      - id
+      - trigger
+    SyncStatusEnum:
+      enum:
+      - queued
+      - running
+      - succeeded
+      - failed
+      type: string
+      description: |-
+        * `queued` - Queued
+        * `running` - Running
+        * `succeeded` - Succeeded
+        * `failed` - Failed
+    TokenObtainPair:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - refresh
+    TokenObtainPairRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+      - username
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+      required:
+      - access
+    TokenRefreshRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - refresh
+    TransportEnum:
+      enum:
+      - netsdk
+      - cgi
+      type: string
+      description: |-
+        * `netsdk` - Dahua NetSDK (real-time push)
+        * `cgi` - HTTP CGI (polling)
+    TriggerEnum:
+      enum:
+      - manual
+      - scheduled
+      - reconnect
+      type: string
+      description: |-
+        * `manual` - Requested through the API
+        * `scheduled` - Periodic job
+        * `reconnect` - Listener catching up after (re)connecting
+    WorkSchedule:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        work_days:
+          type: array
+          items:
+            type: integer
+            maximum: 6
+            minimum: 0
+          description: Weekday numbers, 0 = Monday to 6 = Sunday.
+        name:
+          type: string
+          maxLength: 100
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        late_grace_minutes:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        day_starts_at:
+          type: string
+          format: time
+          description: Punches before this time belong to the previous day. Set it
+            between two shifts, e.g. 12:00 for a 22:00-06:00 night shift.
+        check_in_from:
+          type: string
+          format: time
+          nullable: true
+        check_in_until:
+          type: string
+          format: time
+          nullable: true
+        check_out_from:
+          type: string
+          format: time
+          nullable: true
+        check_out_until:
+          type: string
+          format: time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - end_time
+      - id
+      - name
+      - start_time
+      - updated_at
+    WorkScheduleRequest:
+      type: object
+      properties:
+        work_days:
+          type: array
+          items:
+            type: integer
+            maximum: 6
+            minimum: 0
+          description: Weekday numbers, 0 = Monday to 6 = Sunday.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        start_time:
+          type: string
+          format: time
+        end_time:
+          type: string
+          format: time
+        late_grace_minutes:
+          type: integer
+          maximum: 32767
+          minimum: 0
+        day_starts_at:
+          type: string
+          format: time
+          description: Punches before this time belong to the previous day. Set it
+            between two shifts, e.g. 12:00 for a 22:00-06:00 night shift.
+        check_in_from:
+          type: string
+          format: time
+          nullable: true
+        check_in_until:
+          type: string
+          format: time
+          nullable: true
+        check_out_from:
+          type: string
+          format: time
+          nullable: true
+        check_out_until:
+          type: string
+          format: time
+          nullable: true
+      required:
+      - end_time
+      - name
+      - start_time
+    Error:
+      type: object
+      required:
+      - code
+      - message
+      - errors
+      properties:
+        code:
+          type: string
+          example: validation_error
+        message:
+          type: string
+          example: The request is invalid.
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            employee_code:
+            - This field must be unique.
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
