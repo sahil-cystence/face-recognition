@@ -1,0 +1,14 @@
+celery==5.7.0
+cryptography==51.0.1
+Django==5.2.20
+django-cors-headers==4.9.0
+django-filter==26.2
+djangorestframework==3.18.3
+djangorestframework_simplejwt==5.5.1
+drf-spectacular==0.30.0
+packaging==26.4  # Kombu's Redis transport imports it without declaring it.
+pillow==13.0.0
+python-dotenv==1.2.4
+redis==8.2.1
+requests==2.34.2
+tzdata==2026.6
